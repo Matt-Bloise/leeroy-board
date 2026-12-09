@@ -1,6 +1,6 @@
 # AGENTS.md: leeroy-board
 
-Read this before changing anything. This repository is public, and a merge to `master` deploys production unless every changed file matches the `paths-ignore` list of `.github/workflows/deploy-cloudflare.yml` (docs and most tests do; a Markdown-only merge does not deploy). The rules of record are `CONTRIBUTING.md`, `.github/pull_request_template.md` and `docs/runbooks/`; this file only points at them and states the limits for automated agents.
+Read this before changing anything. This repository is public, and a merge to `master` deploys production unless every changed file matches the `paths-ignore` list of `.github/workflows/deploy-cloudflare.yml` (docs and most tests do; a Markdown-only merge does not deploy) or the daily Cloudflare budget gate refuses the deploy (the merge stays on master and production stays behind until the next deploy, `.github/workflows/deploy-cloudflare.yml:85-87,127`). The rules of record are `CONTRIBUTING.md`, `.github/pull_request_template.md` and `docs/runbooks/`; this file only points at them and states the limits for automated agents.
 
 ## What this is
 The Leeroy board: the site on Cloudflare Pages, one Worker and Durable Object plus D1 (`infrastructure/`), and the tests (`tests/`). Production is https://leeroy.party and https://api.leeroy.party. The Cloudflare account is on the Free plan.
