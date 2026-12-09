@@ -22,6 +22,7 @@ import { invalidateConfigCache } from "../../infrastructure/worker/config.js";
 import { sha256Hex } from "../../infrastructure/worker/crypto.js";
 import { BoardRoom } from "../../infrastructure/worker/room.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
+import { freezeDate } from "../helpers/frozen-date.mjs";
 
 const ME = "100000000000000001", OTHER = "100000000000000002";
 const SLUG = "red-fox", NAME = "Red Fox", DISPLAY = "Foxy Display", OTHER_SLUG = "blue-owl", OTHER_NAME = "Blue Owl";
@@ -31,6 +32,8 @@ const TOKEN = "A".repeat(43);
 const ADMIN = "admin-token-for-tests-0123456789abcdef";
 const CTX = { waitUntil() {}, passThroughOnException() {} };
 const NOWISO = "2026-11-01T00:00:00.000Z", LATER = "2026-12-01T00:00:00.000Z";
+// The session rows expire at LATER, so the Worker clock is pinned between the two dates; the machine date decides nothing here.
+test.after(freezeDate("2026-11-15T00:00:00.000Z"));
 const SCHEMA = readFileSync(new URL("../../infrastructure/schema.sql", import.meta.url), "utf8");
 const TABLES = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(/g)].map((m) => m[1]);
 // Board documents the erase route says it does NOT edit (see not_erased). Seeded so the test pins that statement instead of hiding it.

@@ -24,6 +24,7 @@ import { signListen, listenerKey, shadowKey, SHADOW_KEY_LABEL, resetListenerKeyC
 import { handleShadowAsk, parseShadowBody, safeReason, shadowSubCounterKey, SHADOW_RATE_KEY, SHADOW_PER_HOUR, SHADOW_PER_DAY, SHADOW_SUBCAP_FRACTION, SHADOW_MAX_BODY, shadowLimits } from "../../infrastructure/worker/shadow-ask.js";
 import { MAX_QUESTION_CHARS } from "../../infrastructure/worker/limits.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
+import { freezeDate } from "../helpers/frozen-date.mjs";
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
@@ -727,7 +728,10 @@ const SCENARIOS = [
   { name: "member shared, cap spent", claude: () => ({ status: 200, text: OK }), share: true, env: { RESEARCH_CLAUDE_MONTHLY_TOKENS: "1000" } },
 ];
 const norm = (v) => JSON.parse(JSON.stringify(v).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, "<iso>").replace(/\d{4}-\d{2}-\d{2}/g, "<day>").replace(/"latency_ms":\d+/g, '"latency_ms":0').replace(/("ms"|\\"ms\\"):\d+/g, "$1:0").replace(/"at":\d{13}/g, '"at":0'));
-async function traceScenario(sc) {
+// The recorded trace holds the month counter ("month":"202611"), so the run is pinned to the day it was recorded, not to the machine clock.
+const TRACE_AT = "2026-11-18T10:00:00.000Z";
+async function traceScenario(sc) { const restore = freezeDate(TRACE_AT); try { return await traceScenarioAt(sc); } finally { restore(); } }
+async function traceScenarioAt(sc) {
   const DB = await freshDb();
   const id = "diff-ask-1";
   DB.raw.prepare("INSERT INTO ask_turns (id, by_name, question, model, status, share, created_at) VALUES (?, 'Red Fox', ?, 'groq', 'thinking', ?, '2026-11-18T10:00:00.000Z')").run(id, BODY.question, sc.share ? 1 : 0);
