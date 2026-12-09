@@ -25,6 +25,8 @@ import { handleShadowAsk, parseShadowBody, safeReason, shadowSubCounterKey, SHAD
 import { MAX_QUESTION_CHARS } from "../../infrastructure/worker/limits.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
 import { freezeDate } from "../helpers/frozen-date.mjs";
+// A test that records a calendar month and compares it with counterKey(now) reads the clock more than once (here, and inside the code under test): it runs on one frozen instant so a month boundary cannot fall between the reads.
+const monthTest = (name, fn) => test(name, async (t) => { const restore = freezeDate(new Date().toISOString()); try { return await fn(t); } finally { restore(); } });
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
@@ -289,7 +291,7 @@ test("the shadow sends the SAME Anthropic request a roster member's /ask turn se
   assert.match(shadow.json.model, /\+research$/);
 });
 
-test("nothing is posted or written anywhere: no Discord call, no webhook, no socket message, no ask_turns, group_log, answer_details or stats; only shadow_answers, the limiter and the counters", async () => {
+monthTest("nothing is posted or written anywhere: no Discord call, no webhook, no socket message, no ask_turns, group_log, answer_details or stats; only shadow_answers, the limiter and the counters", async () => {
   const DB = await freshDb();
   const snap = (tables) => Object.fromEntries(tables.map((t) => [t, JSON.stringify(DB.raw.prepare(`SELECT * FROM ${t} ORDER BY ${t === "game_facts" ? "id, load_id" : "rowid"}`).all())]));
   const all = DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name)
@@ -559,7 +561,7 @@ test("a limiter that cannot be written fails closed: 503 and no compose", async 
 });
 
 // ---- spend ---------------------------------------------------------------------------------------------------------------------------------------------
-test("spend: the reservation settles on the monthly counter and the shadow's own sub-counter, which is not the group-wiki or self-test counter", async () => {
+monthTest("spend: the reservation settles on the monthly counter and the shadow's own sub-counter, which is not the group-wiki or self-test counter", async () => {
   const DB = await freshDb();
   const now = new Date();
   await quiet(() => post(mkEnv(DB)));
@@ -571,7 +573,7 @@ test("spend: the reservation settles on the monthly counter and the shadow's own
   assert.equal(SHADOW_SUBCAP_FRACTION, 0.02);
 });
 
-test("the monthly cap is the normal spend guard: a spent cap is a degraded row, reason claude:cap, no send, and the sub-counter reservation is given back", async () => {
+monthTest("the monthly cap is the normal spend guard: a spent cap is a degraded row, reason claude:cap, no send, and the sub-counter reservation is given back", async () => {
   const DB = await freshDb();
   const now = new Date();
   DB.raw.prepare("INSERT INTO kv_state (key, json, updated_at) VALUES (?, '100000000', 'x')").run(counterKey(now));
@@ -584,7 +586,7 @@ test("the monthly cap is the normal spend guard: a spent cap is a degraded row, 
   assert.equal(tokens(DB, counterKey(now)), 100000000);
 });
 
-test("the sub-cap is 2% of the monthly cap: a cap where an ask fits but 2% does not stops the shadow (claude:subcap) and leaves the monthly counter alone", async () => {
+monthTest("the sub-cap is 2% of the monthly cap: a cap where an ask fits but 2% does not stops the shadow (claude:subcap) and leaves the monthly counter alone", async () => {
   const CAP = "100000"; // 2% is 2000 tokens: below the estimate of a full-size research prompt
   const DBa = await freshDb();
   const ask = "real-ask-cap";
@@ -685,7 +687,7 @@ test("route: hostile limit vars keep the defaults (7th call in an hour is 429)",
   assert.equal((await direct(env, T0 + 10_000)).status, 429);
 });
 
-test("route: SHADOW_ASK_SUBCAP_PERCENT sets the reservation fraction (a cap where the default share fits stops at 0.1%, and a cap where it does not fit passes at 20%)", async () => {
+monthTest("route: SHADOW_ASK_SUBCAP_PERCENT sets the reservation fraction (a cap where the default share fits stops at 0.1%, and a cap where it does not fit passes at 20%)", async () => {
   const now = new Date();
   const ok = async (cap, pct) => { const DBx = await freshDb(); return (await quiet(() => post(mkEnv(DBx, { RESEARCH_CLAUDE_MONTHLY_TOKENS: cap, ...(pct === undefined ? {} : { SHADOW_ASK_SUBCAP_PERCENT: pct }) })))).value.json; };
   assert.notEqual((await ok("900000")).reason, "claude:subcap", "default 2% of 900000 fits one compose");
