@@ -126,7 +126,7 @@ monthTest("1. a member at 41 on Claude: Claude answers (within the monthly token
   assert.equal(getRow(env, await userKey(DISCORD_ID)).asks, 41, "an answer from Claude counts as an ask too");
 });
 
-monthTest("1. the per-user cap is not special: 100 asks over the cap in a row are all answered", async () => {
+monthTest("1. the per-user cap is not special: three asks over the cap in a row are all answered", async () => {
   const env = await makeEnv();
   await setRow(env, await userKey("santa"), { neurons: 100, asks: 500 });
   for (let i = 0; i < 3; i++) {
@@ -139,7 +139,7 @@ monthTest("1. the per-user cap is not special: 100 asks over the cap in a row ar
 
 // ---- 2. the neuron cap degrades, never walls -----------------------------------------------------------------------------------------------
 for (const [name, ask] of [["web", async (env) => (await webAsk(env)).row], ["discord /ask", async (env) => (await discordAsk(env)).row], ["discord Ask Leeroy", async (env) => (await discordMenu(env)).row]]) {
-  test(`2. ${name}: neurons exhausted for the day: a member still gets an answer (library facts, honest in-voice line), no wall text`, async () => {
+  monthTest(`2. ${name}: neurons exhausted for the day: a member still gets an answer (library facts, honest in-voice line), no wall text`, async () => {
     // CHANGED: the neuron cap is Workers AI's, and a member no longer uses Workers AI. With Claude up the cap changes nothing (checked first); with Claude down the degraded line plus library facts answers.
     const up = await makeEnv();
     setRow(up, `ai_budget:${day()}`, { neurons: 99999, asks: 5, cron: 0 });
@@ -161,7 +161,7 @@ for (const [name, ask] of [["web", async (env) => (await webAsk(env)).row], ["di
   });
 }
 
-test("2. neurons exhausted and the library has nothing: the in-voice honest line, still no wall", async () => {
+monthTest("2. neurons exhausted and the library has nothing: the in-voice honest line, still no wall", async () => {
   const env = await makeEnv();
   env.DB.raw.prepare("DELETE FROM lib_pages").run();
   setRow(env, `ai_budget:${day()}`, { neurons: 99999, asks: 5, cron: 0 });
@@ -171,7 +171,7 @@ test("2. neurons exhausted and the library has nothing: the in-voice honest line
   assert.ok(r.row.answer.trim().length > 20);
 });
 
-test("2. neurons exhausted but Claude is up: Claude still answers a member (the neuron cap is Workers AI's, not Claude's)", async () => {
+monthTest("2. neurons exhausted but Claude is up: Claude still answers a member (the neuron cap is Workers AI's, not Claude's)", async () => {
   const env = await makeEnv({ extra: { ANTHROPIC_API_KEY: "sk-ant-FAKE-TEST-0000" } });
   claudeText = "**Onyxia's Lair opens on 2026-12-09.**\n-# Sources: raids/onyxias-lair";
   setRow(env, `ai_budget:${day()}`, { neurons: 99999, asks: 5, cron: 0 });
@@ -180,7 +180,7 @@ test("2. neurons exhausted but Claude is up: Claude still answers a member (the 
   assert.match(r.row.model, /^claude:/);
 });
 
-test("2. the tenant share is not a wall for a member either", async () => {
+monthTest("2. the tenant share is not a wall for a member either", async () => {
   const env = await makeEnv();
   setRow(env, "ai_budget_caps", { tenantSharePct: 10 });
   setRow(env, `ai_budget:${day()}:tenant:default`, { neurons: 7000, asks: 9 });
@@ -255,7 +255,7 @@ monthTest("4. body and patch parameters cannot raise the cap or claim membership
   assert.deepEqual(lim, [200, 200, 429], "the 2 per hour rate limit does not move");
 });
 
-test("4. the discord caps come only from the private config row, never from the interaction", async () => {
+monthTest("4. the discord caps come only from the private config row, never from the interaction", async () => {
   const env = await makeEnv();
   // A non-roster Discord user is a guest: still walled at 40, whatever the interaction carries.
   await setRow(env, await userKey("100000000000000777"), { neurons: 1, asks: 40 });
@@ -297,7 +297,7 @@ test("5. the delivered text on a deadline or error is wall-free for a member, ev
   }
 });
 
-test("5. through the handlers: a failing model plus an empty library for a member never shows a wall on any surface", async () => {
+monthTest("5. through the handlers: a failing model plus an empty library for a member never shows a wall on any surface", async () => {
   const persona = { system: "S", ackLines: ["thinking line"], errorLines: ["Leeroy tripped over a footnote. Try again in a moment."] };
   for (const [name, run] of Object.entries({ "discord /ask": discordAsk, "discord Ask Leeroy": discordMenu })) {
     patches = [];
@@ -360,7 +360,7 @@ test("6. flag off: findRecentSameAnswer still never returns a budget line (uncha
 });
 
 // ---- 7. flag off: the walls are exactly as before (counterparts to the old wall tests) ------------------------------------------------------------
-test("7. flag off: a member at ask 41 still gets the old ephemeral wall on /ask, and web/context-menu still answer through the old budget line", async () => {
+monthTest("7. flag off: a member at ask 41 still gets the old ephemeral wall on /ask, and web/context-menu still answer through the old budget line", async () => {
   const env = await makeEnv({ research: false });
   await setRow(env, await userKey(DISCORD_ID), { neurons: 100, asks: DEFAULT_USER_DAILY_ASKS });
   const r = await discordAsk(env);
@@ -530,7 +530,7 @@ monthTest("14. isMember left undefined is a guest, not a member: only isMember =
   assert.ok(!/budget_/.test(turn(env, "u2").model));
 });
 
-test("15. a research guest who asks for provider claude (and whose Workers AI call fails) never reaches Anthropic", async () => {
+monthTest("15. a research guest who asks for provider claude (and whose Workers AI call fails) never reaches Anthropic", async () => {
   const env = await makeEnv({ extra: { ANTHROPIC_API_KEY: FAKE_KEY, GROQ_API_KEY: "k" } });
   env.AI.run = async () => { throw new Error("workers ai down"); };
   const r = await webAsk(env, { member: false, ip: "198.51.100.77", body: { provider: "claude", patch: { provider: "claude" } } });
@@ -556,7 +556,7 @@ monthTest("16. the guests' row cannot pass its ceiling when actual use beats the
   assert.equal(row().neurons, 1900, "giving a reservation back still works below the ceiling");
 });
 
-test("17. a non-roster Discord user at the guests' share gets library facts, not the refusal text; at the per-user cap they still get it", async () => {
+monthTest("17. a non-roster Discord user at the guests' share gets library facts, not the refusal text; at the per-user cap they still get it", async () => {
   const env = await makeEnv();
   const share = (8000 * guestBudgetKeys({ userPart: "x" }).tenantSharePct) / 100;
   setRow(env, `ai_budget:${day()}:tenant:guests`, { neurons: share + 1, asks: 30 });
