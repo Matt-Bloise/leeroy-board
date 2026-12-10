@@ -126,7 +126,7 @@ monthTest("1. a member at 41 on Claude: Claude answers (within the monthly token
   assert.equal(getRow(env, await userKey(DISCORD_ID)).asks, 41, "an answer from Claude counts as an ask too");
 });
 
-test("1. the per-user cap is not special: 100 asks over the cap in a row are all answered", async () => {
+monthTest("1. the per-user cap is not special: 100 asks over the cap in a row are all answered", async () => {
   const env = await makeEnv();
   await setRow(env, await userKey("santa"), { neurons: 100, asks: 500 });
   for (let i = 0; i < 3; i++) {
@@ -134,6 +134,7 @@ test("1. the per-user cap is not special: 100 asks over the cap in a row are all
     assert.equal(r.row.status, "answered");
     assert.match(r.row.answer, /Onyxia/);
   }
+  assert.equal(getRow(env, await userKey("santa")).asks, 503, "the seeded member counter advanced from 500, so the cap row was the one exercised");
 });
 
 // ---- 2. the neuron cap degrades, never walls -----------------------------------------------------------------------------------------------
@@ -239,7 +240,7 @@ monthTest("3. guest asks count against the guest tenant row only", async () => {
 });
 
 // ---- 4. the cap cannot be raised by a request parameter -------------------------------------------------------------------------------------
-test("4. body and patch parameters cannot raise the cap or claim membership: a guest stays a guest", async () => {
+monthTest("4. body and patch parameters cannot raise the cap or claim membership: a guest stays a guest", async () => {
   const env = await makeEnv();
   const guestShare = guestBudgetKeys({ userPart: "x" }).tenantSharePct;
   const spent = (8000 * guestShare) / 100 + 1;

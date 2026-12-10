@@ -451,7 +451,7 @@ test("2. the structured vs free-text field table is in flags.md and matches the 
   assert.equal(classifyField("level"), "structured");
 });
 
-test("3. the cap counts all four usage fields, clamps each call, and treats bad usage as an estimated maximum", async () => {
+monthTest("3. the cap counts all four usage fields, clamps each call, and treats bad usage as an estimated maximum", async () => {
   const key = `claude_tokens_${month()}`;
   const run = async (usage) => { const db = schemaDb(); await ask(ABSTAIN_Q, { db, claude: () => ({ status: 200, usage }) }); const row = db.raw.prepare("SELECT json FROM kv_state WHERE key = ?").get(key); return row ? Number(row.json) : null; };
   assert.equal(await run({ input_tokens: 3, output_tokens: 2, cache_creation_input_tokens: 5000, cache_read_input_tokens: 4000 }), 9005);

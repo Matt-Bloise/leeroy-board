@@ -8,6 +8,7 @@ import { getParsedLibraryData } from "../../infrastructure/worker/ai-models.js";
 import { checkProposal, looksLikeInjection, containsUrl } from "../../infrastructure/worker/wiki-proposals.js";
 import { sha256Hex } from "../../infrastructure/worker/crypto.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
+import { monthTest } from "../helpers/frozen-date.mjs";
 
 let outbound = 0;
 const realFetch = globalThis.fetch;
@@ -86,7 +87,7 @@ test("authz: without BOARD_ADMIN_TOKEN configured the routes answer 503, never o
 });
 
 // ---- approve --------------------------------------------------------------------------------------------------------------------
-test("approve: updates the fact, history, checked and updated_at, marks approved, writes one audit row", async () => {
+monthTest("approve: updates the fact, history, checked and updated_at, marks approved, writes one audit row", async () => {
   const env = await makeEnv();
   const id = seedProposal(env);
   const r = await api(env, "POST", `/wiki/proposals/${id}/approve`, "admin", {});
