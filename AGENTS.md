@@ -11,7 +11,7 @@ The Leeroy board: the site on Cloudflare Pages, one Worker and Durable Object pl
 - Legal pages: `node tools/render-legal.mjs --check` (also run by CI).
 - Back-end changes (anything under `infrastructure/`) need a test in `tests/api` or `tests/unit`. A back-end PR without one is not merged.
 - Tests make no AI calls. Discord interactions cannot be tested in a preview.
-- The light jobs run on a pull request from this repository (not on a plain branch push): `unit`, `stamps`, `scope`, and `visual` when `tools/ci-scope.mjs` reports `site_changed`. The PR preview, the API suite and the browser and layout suites run only on a PR carrying the label `ci-full`, and the browser and layout jobs are skipped when `tools/ci-scope.mjs` finds no site file or tooling change. Scheduled workflows (nightly production checks, cross-engine QA, the daily production probe) run on their own against production. Do not trigger any of them to "check" a push.
+- The light jobs run on a pull request from this repository (not on a plain branch push): `unit`, `stamps`, `scope`, and `visual` when `tools/ci-scope.mjs` reports `site_changed`. The PR preview, the API suite and the browser and layout suites run only on a PR carrying the label `ci-full`, and the browser and layout jobs are skipped when `tools/ci-scope.mjs` finds no site file, tooling, workflow or dependency change; a change to deploy config alone (`infrastructure/wrangler*`) also sets `site_changed`, so those jobs run. Scheduled workflows (nightly production checks, cross-engine QA, the daily production probe) run on their own against production. Do not trigger any of them to "check" a push.
 - There is no linter or formatter configured; do not add one in an unrelated change.
 
 ## Gates before a push or merge
