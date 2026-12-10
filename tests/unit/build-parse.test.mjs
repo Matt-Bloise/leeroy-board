@@ -2,6 +2,7 @@
 // Run: node --test tests/unit/build-parse.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { parseBuild, stripDiscord, BUILD_SCHEMA, TIMEOUT_MS } from "../../infrastructure/worker/build-parse.js";
 
 const f = (value, confidence) => ({ value, confidence });
@@ -84,7 +85,7 @@ test("only a hash of the input is logged", async () => {
   assert.ok(lines.every((l) => !/secretword|troll|shaman/.test(l) && /input=[0-9a-f]{16}/.test(l)));
 });
 
-test("over budget makes no AI call", async () => {
+monthTest("over budget makes no AI call", async () => {
   const { env, calls } = makeEnv(reply(none), { neurons: 9000 });
   const out = await parseBuild("tauren druid", env);
   assert.deepEqual(out, { ok: false, error: { code: "over_budget", message: out.error.message } });

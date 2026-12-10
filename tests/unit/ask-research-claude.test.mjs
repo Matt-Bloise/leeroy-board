@@ -3,6 +3,7 @@
 // runtime from bot-data.js (never copied here, never printed). Run: node --test tests/unit/ask-research-claude.test.mjs
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { answerWithAi, invalidatePagesCache, fetchWithGatewayFallback } from "../../infrastructure/worker/ai-models.js";
 import { invalidatePersonaCache } from "../../infrastructure/worker/persona.js";
@@ -140,7 +141,7 @@ test("model id: a 404 on the new id retries once with the 4.5 fallback id", asyn
   assert.deepEqual(custom.anth.map((a) => a.model), ["model-x", "model-y"]);
 });
 
-test("token counter: usage is added to claude_tokens_YYYYMM; the cap gives later asks the degraded line with one alert row a month", async () => {
+monthTest("token counter: usage is added to claude_tokens_YYYYMM; the cap gives later asks the degraded line with one alert row a month", async () => {
   const E = await learnE(); // the estimate this ask reserves; the cap below fits three of them
   const cap = String(3 * E);
   const db = schemaDb();
@@ -450,7 +451,7 @@ test("2. the structured vs free-text field table is in flags.md and matches the 
   assert.equal(classifyField("level"), "structured");
 });
 
-test("3. the cap counts all four usage fields, clamps each call, and treats bad usage as an estimated maximum", async () => {
+monthTest("3. the cap counts all four usage fields, clamps each call, and treats bad usage as an estimated maximum", async () => {
   const key = `claude_tokens_${month()}`;
   const run = async (usage) => { const db = schemaDb(); await ask(ABSTAIN_Q, { db, claude: () => ({ status: 200, usage }) }); const row = db.raw.prepare("SELECT json FROM kv_state WHERE key = ?").get(key); return row ? Number(row.json) : null; };
   assert.equal(await run({ input_tokens: 3, output_tokens: 2, cache_creation_input_tokens: 5000, cache_read_input_tokens: 4000 }), 9005);
@@ -486,7 +487,7 @@ test("4. the model fallback retries only on a model-not-found signal, never on c
   assert.equal(gw.wai.length, 0); assert.match(gw.row.model, /\+degraded$/); // CHANGED: friend text never reaches Workers AI under research
 });
 
-test("5. the cap gate reserves before the call: 20 concurrent asks with room for one reservation make one send", async () => {
+monthTest("5. the cap gate reserves before the call: 20 concurrent asks with room for one reservation make one send", async () => {
   const db = schemaDb();
   const key = `claude_tokens_${month()}`;
   const E = await learnE();
@@ -624,7 +625,7 @@ test("C3. 401, 403, 400 credit, 429 and an unrelated 404 never retry on the Haik
   }
 });
 
-test("C4. cap: each attempt reserves and settles its own estimate; the cap and the pause still apply to the retry", async () => {
+monthTest("C4. cap: each attempt reserves and settles its own estimate; the cap and the pause still apply to the retry", async () => {
   const E = await learnE();
   // a failed 5xx attempt keeps its reservation (possibly billed); the Haiku-class retry reserves its own and settles to its real usage
   const db = schemaDb();
@@ -676,7 +677,7 @@ test("R2-2. with under 2.5 s before the hard end Claude is not called at all and
   assert.equal(r.wai.length, 0); assert.match(r.row.model, /\+degraded$/); // CHANGED: friend text never reaches Workers AI under research
 });
 
-test("R2-3. a slow FIRST reservation write counts inside the budget: compose is skipped when too little is left, the reservation is refunded, the degraded line answers", async () => {
+monthTest("R2-3. a slow FIRST reservation write counts inside the budget: compose is skipped when too little is left, the reservation is refunded, the degraded line answers", async () => {
   const db = schemaDb();
   const real = db.prepare;
   let reserves = 0;
@@ -722,7 +723,7 @@ async function learnE() {
 }
 const rowOf = (db, key) => db.raw.prepare("SELECT json FROM kv_state WHERE key = ?").get(key);
 
-test("R1. a reservation must fit under the cap on BOTH branches (insert and update)", async () => {
+monthTest("R1. a reservation must fit under the cap on BOTH branches (insert and update)", async () => {
   const key = counterKey(new Date());
   const env = (n) => { const db = schemaDb(); if (n !== null) db.raw.prepare("INSERT INTO kv_state (key, json, updated_at) VALUES (?, ?, 'x')").run(key, String(n)); return { DB: db }; };
   // absent counter, estimate alone over the cap: refused, and nothing is created
@@ -747,7 +748,7 @@ test("R1. a reservation must fit under the cap on BOTH branches (insert and upda
   assert.equal(await reserveTokens(env("abc"), 1, 100), false);
 });
 
-test("R1. an ask whose estimate alone exceeds the cap skips Claude, the degraded line answers, one alert row", async () => {
+monthTest("R1. an ask whose estimate alone exceeds the cap skips Claude, the degraded line answers, one alert row", async () => {
   const db = schemaDb();
   for (let i = 0; i < 2; i++) {
     const r = await ask(ABSTAIN_Q, { db, env: (e) => { e.RESEARCH_CLAUDE_MONTHLY_TOKENS = "100"; } });
@@ -771,7 +772,7 @@ test("R2. the estimate is a conservative upper bound: every non-ASCII byte count
   assert.ok(ratio > 9.5 && ratio < 10.5, String(ratio));
 });
 
-test("R2. a long CJK/emoji question reserves a conservative estimate end to end", async () => {
+monthTest("R2. a long CJK/emoji question reserves a conservative estimate end to end", async () => {
   const q = `${"中文字\u{1F600}".repeat(300)} tell me about the weather`;
   const db = schemaDb();
   const r = await ask(q, { db, claude: () => ({ status: 200, usage: null }) });
@@ -794,7 +795,7 @@ test("R3. usage needs BOTH valid input_tokens and output_tokens; otherwise it se
   }
 });
 
-test("R3. an ask whose usage block is partial settles at the estimate end to end", async () => {
+monthTest("R3. an ask whose usage block is partial settles at the estimate end to end", async () => {
   const E = await learnE();
   for (const usage of [{ output_tokens: 1 }, { input_tokens: 3 }]) {
     const db = schemaDb();
@@ -824,7 +825,7 @@ test("F1. research sends get the budget they were promised, with and without a g
   }
 });
 
-test("F1b. fetchWithGatewayFallback: single-hop gets the whole remaining time; the legacy two-hop path keeps its 0.6 gateway share and a full-remainder direct hop (unchanged)", async () => {
+monthTest("F1b. fetchWithGatewayFallback: single-hop gets the whole remaining time; the legacy two-hop path keeps its 0.6 gateway share and a full-remainder direct hop (unchanged)", async () => {
   const env = { CLOUDFLARE_ACCOUNT_ID: "acct", AI_GATEWAY_ID: "gw" };
   const run = async (singleHop) => {
     const rec = recordTimeouts();
@@ -844,7 +845,7 @@ test("F1b. fetchWithGatewayFallback: single-hop gets the whole remaining time; t
   assert.ok(legacy[1] > 9800 && legacy[1] <= 10000, `legacy direct hop keeps the full remaining budget ${legacy[1]}`);
 });
 
-test("F3. a slow second reservation write cannot push the retry past the Claude budget: the retry is skipped, its reservation refunded, the degraded line answers", async () => {
+monthTest("F3. a slow second reservation write cannot push the retry past the Claude budget: the retry is skipped, its reservation refunded, the degraded line answers", async () => {
   const E = await learnE();
   const db = schemaDb();
   const real = db.prepare;

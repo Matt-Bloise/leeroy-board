@@ -3,6 +3,7 @@
 // Run: node --test tests/unit/eval.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { readFileSync } from "node:fs";
 import worker from "../../infrastructure/worker/index.js";
 import { runEval, validateEvalRequest, evalEnabled, EVAL_LIMITS, PROVIDER_MIN_GAP_MS, defaultBudgetVerdict } from "../../infrastructure/worker/eval.js";
@@ -165,7 +166,7 @@ test("budget verdict is not asked for providers that do not use neurons", async 
   assert.equal(out.results[0].ok, true);
 });
 
-test("defaultBudgetVerdict refuses with under 40 percent of the daily allowance left, and shares the production counter", async () => {
+monthTest("defaultBudgetVerdict refuses with under 40 percent of the daily allowance left, and shares the production counter", async () => {
   const day = new Date().toISOString().slice(0, 10);
   const envWith = (neurons) => ({
     AI_DAILY_NEURON_CAP: "10000",

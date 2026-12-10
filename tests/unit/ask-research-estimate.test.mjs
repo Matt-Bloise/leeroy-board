@@ -2,6 +2,7 @@
 // Offline; fake D1. Run: node --test tests/unit/ask-research-estimate.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { estimateTokens, usageTokens, reserveTokens, adjustTokens, counterKey, USAGE_CLAMP } from "../../infrastructure/worker/research/claude.js";
 import { RESEARCH_MAX_TOKENS } from "../../infrastructure/worker/research/rules.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
@@ -65,7 +66,7 @@ const rowOf = (db, key) => db.raw.prepare("SELECT json FROM kv_state WHERE key =
 const envWith = (start) => { const db = schemaDb(); if (start !== null) db.raw.prepare("INSERT INTO kv_state (key, json, updated_at) VALUES (?, ?, 'x')").run(counterKey(new Date()), String(start)); return { DB: db }; };
 const count = (e) => Number(rowOf(e.DB, counterKey(new Date())).json);
 
-test("reservation then settle: the counter ends at the real usage, whether the real usage is below or above the estimate", async () => {
+monthTest("reservation then settle: the counter ends at the real usage, whether the real usage is below or above the estimate", async () => {
   for (const real of [40, 1500, 9000]) {
     const e = envWith(1000);
     const estimate = 3000;
@@ -76,7 +77,7 @@ test("reservation then settle: the counter ends at the real usage, whether the r
   }
 });
 
-test("an underestimate is reconciled UP past the cap (the spend is recorded), and the next reservation is then refused", async () => {
+monthTest("an underestimate is reconciled UP past the cap (the spend is recorded), and the next reservation is then refused", async () => {
   const cap = 5000;
   const e = envWith(1000);
   assert.equal(await reserveTokens(e, 2000, cap), true); // 3000 of 5000
@@ -86,7 +87,7 @@ test("an underestimate is reconciled UP past the cap (the spend is recorded), an
   assert.equal(count(e), 6900, "a refused reservation changes nothing");
 });
 
-test("the reservation check itself never admits an estimate that does not fit (cap check unaffected by reconcile-up)", async () => {
+monthTest("the reservation check itself never admits an estimate that does not fit (cap check unaffected by reconcile-up)", async () => {
   const e = envWith(4000);
   assert.equal(await reserveTokens(e, 1001, 5000), false);
   assert.equal(await reserveTokens(e, 1000, 5000), true);

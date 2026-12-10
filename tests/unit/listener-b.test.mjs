@@ -8,6 +8,7 @@
 // Run: node --test tests/unit/listener-b.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { readFileSync } from "node:fs";
 import worker from "../../infrastructure/worker/index.js";
 import { invalidatePagesCache } from "../../infrastructure/worker/ai-models.js";
@@ -247,7 +248,7 @@ test("classifyUntagged: a stranger (not a roster member) never reaches the model
   assert.equal((await classifyUntagged(mkEnv(DB, { ANTHROPIC_API_KEY: undefined }), { text: ok, isMember: true, call })).reason, "claude:no-key");
   assert.equal(classify.length, 0);
 });
-test("classifyUntagged: one Haiku-class call on Anthropic only, the message fenced as data with no author or channel; the classifier's own sub-cap counter is used", async () => {
+monthTest("classifyUntagged: one Haiku-class call on Anthropic only, the message fenced as data with no author or channel; the classifier's own sub-cap counter is used", async () => {
   const DB = schemaDb(); seed(DB); const env = mkEnv(DB);
   const hosts = [];
   const prev = globalThis.fetch;

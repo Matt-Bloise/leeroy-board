@@ -4,6 +4,7 @@
 // Run: node --test tests/unit/audit-fixes.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { readFileSync } from "node:fs";
 import worker, { purgeWorkerCache } from "../../infrastructure/worker/index.js";
 import { handleDiscordInteraction } from "../../infrastructure/worker/discord.js";
@@ -237,7 +238,7 @@ const dispatchWorkersAi = (env, budgetKeys = null) =>
   dispatchToProvider({ provider: "workers-ai", env, systemPrompt: "s", userPrompt: "u", deep: false, skipCache: true, budgetKeys });
 const budgetRow = (env) => JSON.parse(env.DB.raw.prepare("SELECT json FROM kv_state WHERE key LIKE 'ai_budget:____-__-__'").get().json);
 
-test("D1. parallel Workers AI calls cannot overshoot the cap: the estimate is reserved before the call, then reconciled", async () => {
+monthTest("D1. parallel Workers AI calls cannot overshoot the cap: the estimate is reserved before the call, then reconciled", async () => {
   const env = await aiEnv({ AI_DAILY_NEURON_CAP: "200" }); // one call is estimated at about 72 neurons
   const res = await Promise.allSettled([1, 2, 3, 4, 5].map(() => dispatchWorkersAi(env)));
   assert.equal(res.filter((r) => r.status === "fulfilled").length, 2);

@@ -4,6 +4,7 @@
 // Run: node --test tests/unit/answer-acceptance.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import worker from "../../infrastructure/worker/index.js";
 import { answerWithAi, buildAnswerInputs, extractWikiFactsWithAi, invalidatePagesCache } from "../../infrastructure/worker/ai-models.js";
 import { invalidatePersonaCache } from "../../infrastructure/worker/persona.js";
@@ -84,7 +85,7 @@ test("1. the answer cites only library pages that exist: an invented source id i
 });
 
 // ---- 2. budget refusal before any model call ---------------------------------------------------------------------------------
-test("2. a user over their daily cap is refused before any model call; a user under the cap is not (so the refusal is not vacuous)", async () => {
+monthTest("2. a user over their daily cap is refused before any model call; a user under the cap is not (so the refusal is not vacuous)", async () => {
   const { env } = makeEnv({ extra: { ANTHROPIC_API_KEY: API_KEY } });
   workersAi(env, "**Onyxia's Lair opens on 2026-12-09.**");
   const keys = askBudgetKeys({ userPart: "santa-hash", tenantId: "t1" });

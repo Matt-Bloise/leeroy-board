@@ -2,6 +2,7 @@
 // Real SQLite built from infrastructure/schema.sql, a fake clock, no network, no AI, made-up values. Run: node --test tests/unit/request-gauge.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { readFileSync } from "node:fs";
 import worker from "../../infrastructure/worker/index.js";
 import { createGauge, readGauge, handleGauge, gaugeEnabled, utcDay, GAUGE_LIMIT, FLUSH_EVERY, FLUSH_MS } from "../../infrastructure/worker/gauge.js";
@@ -113,7 +114,7 @@ test("GET /api/admin/requests: 401 without the token (flag on or off), 503 witho
   assert.equal((await get(env(db, { REQUEST_GAUGE: "off" }), bearer)).status, 404);
 });
 
-test("GET /api/admin/requests: { utcDay, count, limit, pct } and nothing else; counts the Worker's own requests including the ones it refused", async () => {
+monthTest("GET /api/admin/requests: { utcDay, count, limit, pct } and nothing else; counts the Worker's own requests including the ones it refused", async () => {
   const db = schemaDb(), e = env(db);
   const before = await (await get(e, bearer)).json();
   assert.deepEqual(Object.keys(before).sort(), ["count", "limit", "pct", "utcDay"]);

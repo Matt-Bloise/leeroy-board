@@ -6,6 +6,7 @@
 // Run: node --test tests/unit/claude-selftest.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import worker from "../../infrastructure/worker/index.js";
 import { resetKeyCacheForTests } from "../../infrastructure/worker/ai-keys.js";
 import { resetResearchClaudeForTests, counterKey, subCounterKey, monthTag } from "../../infrastructure/worker/research/claude.js";
@@ -142,7 +143,7 @@ test("a second call inside 60 s is 429 with retryAfter and sends nothing; it wor
   assert.equal((await quiet(() => post(env))).status, 200);
 });
 
-test("the reservation goes to the self-test sub-counter, not the group or ask counters, and only expected rows are written", async () => {
+monthTest("the reservation goes to the self-test sub-counter, not the group or ask counters, and only expected rows are written", async () => {
   const DB = await schemaDb();
   const now = new Date();
   await quiet(() => post(mkEnv(DB)));
@@ -156,7 +157,7 @@ test("the reservation goes to the self-test sub-counter, not the group or ask co
   assert.deepEqual(keys, [counterKey(now), selftestSubCounterKey(now), SELFTEST_RATE_KEY].sort());
 });
 
-test("the sub-cap is its own: a spent self-test counter stops the self-test and leaves the monthly counter alone", async () => {
+monthTest("the sub-cap is its own: a spent self-test counter stops the self-test and leaves the monthly counter alone", async () => {
   const DB = await schemaDb();
   const now = new Date();
   DB.raw.prepare("INSERT INTO kv_state (key, json, updated_at) VALUES (?, '10000', 'x')").run(selftestSubCounterKey(now));

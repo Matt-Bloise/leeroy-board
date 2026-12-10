@@ -24,6 +24,7 @@ import { signListen, listenerKey, shadowKey, SHADOW_KEY_LABEL, resetListenerKeyC
 import { handleShadowAsk, parseShadowBody, safeReason, shadowSubCounterKey, SHADOW_RATE_KEY, SHADOW_PER_HOUR, SHADOW_PER_DAY, SHADOW_SUBCAP_FRACTION, SHADOW_MAX_BODY, shadowLimits } from "../../infrastructure/worker/shadow-ask.js";
 import { MAX_QUESTION_CHARS } from "../../infrastructure/worker/limits.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
+import { freezeDate, monthTest } from "../helpers/frozen-date.mjs";
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
@@ -288,7 +289,7 @@ test("the shadow sends the SAME Anthropic request a roster member's /ask turn se
   assert.match(shadow.json.model, /\+research$/);
 });
 
-test("nothing is posted or written anywhere: no Discord call, no webhook, no socket message, no ask_turns, group_log, answer_details or stats; only shadow_answers, the limiter and the counters", async () => {
+monthTest("nothing is posted or written anywhere: no Discord call, no webhook, no socket message, no ask_turns, group_log, answer_details or stats; only shadow_answers, the limiter and the counters", async () => {
   const DB = await freshDb();
   const snap = (tables) => Object.fromEntries(tables.map((t) => [t, JSON.stringify(DB.raw.prepare(`SELECT * FROM ${t} ORDER BY ${t === "game_facts" ? "id, load_id" : "rowid"}`).all())]));
   const all = DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name)
@@ -558,7 +559,7 @@ test("a limiter that cannot be written fails closed: 503 and no compose", async 
 });
 
 // ---- spend ---------------------------------------------------------------------------------------------------------------------------------------------
-test("spend: the reservation settles on the monthly counter and the shadow's own sub-counter, which is not the group-wiki or self-test counter", async () => {
+monthTest("spend: the reservation settles on the monthly counter and the shadow's own sub-counter, which is not the group-wiki or self-test counter", async () => {
   const DB = await freshDb();
   const now = new Date();
   await quiet(() => post(mkEnv(DB)));
@@ -570,7 +571,7 @@ test("spend: the reservation settles on the monthly counter and the shadow's own
   assert.equal(SHADOW_SUBCAP_FRACTION, 0.02);
 });
 
-test("the monthly cap is the normal spend guard: a spent cap is a degraded row, reason claude:cap, no send, and the sub-counter reservation is given back", async () => {
+monthTest("the monthly cap is the normal spend guard: a spent cap is a degraded row, reason claude:cap, no send, and the sub-counter reservation is given back", async () => {
   const DB = await freshDb();
   const now = new Date();
   DB.raw.prepare("INSERT INTO kv_state (key, json, updated_at) VALUES (?, '100000000', 'x')").run(counterKey(now));
@@ -583,7 +584,7 @@ test("the monthly cap is the normal spend guard: a spent cap is a degraded row, 
   assert.equal(tokens(DB, counterKey(now)), 100000000);
 });
 
-test("the sub-cap is 2% of the monthly cap: a cap where an ask fits but 2% does not stops the shadow (claude:subcap) and leaves the monthly counter alone", async () => {
+monthTest("the sub-cap is 2% of the monthly cap: a cap where an ask fits but 2% does not stops the shadow (claude:subcap) and leaves the monthly counter alone", async () => {
   const CAP = "100000"; // 2% is 2000 tokens: below the estimate of a full-size research prompt
   const DBa = await freshDb();
   const ask = "real-ask-cap";
@@ -684,17 +685,20 @@ test("route: hostile limit vars keep the defaults (7th call in an hour is 429)",
   assert.equal((await direct(env, T0 + 10_000)).status, 429);
 });
 
-test("route: SHADOW_ASK_SUBCAP_PERCENT sets the reservation fraction (a cap where the default share fits stops at 0.1%, and a cap where it does not fit passes at 20%)", async () => {
+monthTest("route: SHADOW_ASK_SUBCAP_PERCENT sets the reservation fraction (a cap where the default share fits stops at 0.1%, and a cap where it does not fit passes at 20%)", async () => {
   const now = new Date();
   const ok = async (cap, pct) => { const DBx = await freshDb(); return (await quiet(() => post(mkEnv(DBx, { RESEARCH_CLAUDE_MONTHLY_TOKENS: cap, ...(pct === undefined ? {} : { SHADOW_ASK_SUBCAP_PERCENT: pct }) })))).value.json; };
-  assert.notEqual((await ok("900000")).reason, "claude:subcap", "default 2% of 900000 fits one compose");
+  const fits = await ok("900000");
+  assert.equal(fits.status, "answered", "default 2% of 900000 fits one compose: the shadow answers, an error cannot pass");
+  assert.notEqual(fits.reason, "claude:subcap");
   const low = await ok("900000", "0.1");
   assert.equal(low.reason, "claude:subcap", "0.1% of 900000 does not");
   assert.equal(low.status, "degraded");
   assert.equal((await ok("100000")).reason, "claude:subcap", "default 2% of 100000 does not fit (the existing pin)");
   const DB = await freshDb();
   const r = (await quiet(() => post(mkEnv(DB, { RESEARCH_CLAUDE_MONTHLY_TOKENS: "100000", SHADOW_ASK_SUBCAP_PERCENT: "20" })))).value.json;
-  assert.notEqual(r.reason, "claude:subcap", "20% of 100000 fits");
+  assert.equal(r.status, "answered", "20% of 100000 fits: the shadow answers, an error cannot pass");
+  assert.notEqual(r.reason, "claude:subcap");
   assert.ok(tokens(DB, shadowSubCounterKey(now)) > 0);
 });
 
@@ -727,7 +731,10 @@ const SCENARIOS = [
   { name: "member shared, cap spent", claude: () => ({ status: 200, text: OK }), share: true, env: { RESEARCH_CLAUDE_MONTHLY_TOKENS: "1000" } },
 ];
 const norm = (v) => JSON.parse(JSON.stringify(v).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, "<iso>").replace(/\d{4}-\d{2}-\d{2}/g, "<day>").replace(/"latency_ms":\d+/g, '"latency_ms":0').replace(/("ms"|\\"ms\\"):\d+/g, "$1:0").replace(/"at":\d{13}/g, '"at":0'));
-async function traceScenario(sc) {
+// The recorded trace holds the month counter ("month":"202611"), so the run is pinned to the day it was recorded, not to the machine clock.
+const TRACE_AT = "2026-11-18T10:00:00.000Z";
+async function traceScenario(sc) { const restore = freezeDate(TRACE_AT); try { return await traceScenarioAt(sc); } finally { restore(); } }
+async function traceScenarioAt(sc) {
   const DB = await freshDb();
   const id = "diff-ask-1";
   DB.raw.prepare("INSERT INTO ask_turns (id, by_name, question, model, status, share, created_at) VALUES (?, 'Red Fox', ?, 'groq', 'thinking', ?, '2026-11-18T10:00:00.000Z')").run(id, BODY.question, sc.share ? 1 : 0);
