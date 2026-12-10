@@ -19,7 +19,7 @@ The Leeroy board: the site on Cloudflare Pages, one Worker and Durable Object pl
 - The daily budget (`.github/cf-budget.json`, UTC day): 3 preview spin-ups and 2 deploying merges, under 2,000 Worker requests in total. CI counts only spin-ups and production deploys (through GitHub) and refuses those jobs past the budget; it does not measure the aggregate of Worker requests across all tooling, which the 2,000 ceiling counts (the API and crawl jobs measure their own), so a green budget check is not evidence of remaining request capacity. Re-read the file before quoting numbers.
 - One branch and one pull request per change; one open PR per contributor.
 - The PR states a risk rating 0 to 10, its evidence and its rollback (template: `.github/pull_request_template.md`).
-- The gate is the bot comment `### Preview tests: passed (<sha7>)` for the head commit, not the status checks (a skipped job satisfies a required check). Rating 0 to 5 merges after that comment; 6 or higher waits for a manual merge by the owner after review (`CONTRIBUTING.md`, `.github/pull_request_template.md`).
+- The gate is the bot comment `### Preview tests: passed (<sha7>)` for the head commit, authored by `github-actions[bot]` and containing `<!-- preview-tests -->` (a similar comment from anyone else does not count; `docs/runbooks/ci-minutes.md`), not the status checks (a skipped job satisfies a required check). Rating 0 to 5 merges after that comment; 6 or higher waits for a manual merge by the owner after review. The rating is computed from the changed paths first and only ever raised (`CONTRIBUTING.md`, `.github/pull_request_template.md`).
 - A change visible to users merges with its switch off (`docs/runbooks/flags.md`); only the owner turns a flag on.
 
 ## Never
