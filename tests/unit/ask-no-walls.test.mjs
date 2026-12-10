@@ -5,6 +5,7 @@
 // Run: node --test tests/unit/ask-no-walls.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import worker from "../../infrastructure/worker/index.js";
 import { handleDiscordInteraction, answerAndDeliver } from "../../infrastructure/worker/discord.js";
 import { answerWithAi, invalidatePagesCache, findRecentSameAnswer } from "../../infrastructure/worker/ai-models.js";
@@ -100,7 +101,7 @@ const SURFACES = {
 
 // ---- 1. member ask 41 is answered on all three surfaces -----------------------------------------------------------------------------------
 for (const [name, run] of Object.entries(SURFACES)) {
-  test(`1. ${name}: a member at ask 41 (counter at 40) gets a real answer, no wall text, and the counter keeps counting`, async () => {
+  monthTest(`1. ${name}: a member at ask 41 (counter at 40) gets a real answer, no wall text, and the counter keeps counting`, async () => {
     const env = await makeEnv();
     const r = await run(env);
     assert.equal(r.row.status, "answered", r.row.model);
@@ -113,7 +114,7 @@ for (const [name, run] of Object.entries(SURFACES)) {
   });
 }
 
-test("1. a member at 41 on Claude: Claude answers (within the monthly token cap) and the counter still counts", async () => {
+monthTest("1. a member at 41 on Claude: Claude answers (within the monthly token cap) and the counter still counts", async () => {
   const env = await makeEnv({ extra: { ANTHROPIC_API_KEY: "sk-ant-FAKE-TEST-0000" } });
   claudeText = "**Onyxia's Lair opens on 2026-12-09.**\n-# Sources: raids/onyxias-lair";
   await setRow(env, await userKey(DISCORD_ID), { neurons: 100, asks: 40 });
@@ -208,7 +209,7 @@ test("3. guests keep their own budget keys: a separate tenant row and a separate
   assert.ok(g.tenantSharePct > 0 && g.tenantSharePct < 100, "guests get a share of the day, not all of it");
 });
 
-test("3. a guest flood (guest tenant share spent): guests are refused, the member asked at the same moment is answered, and no member row moved", async () => {
+monthTest("3. a guest flood (guest tenant share spent): guests are refused, the member asked at the same moment is answered, and no member row moved", async () => {
   const env = await makeEnv();
   const guestShare = guestBudgetKeys({ userPart: "x" }).tenantSharePct;
   const spent = (8000 * guestShare) / 100 + 1;
@@ -229,7 +230,7 @@ test("3. a guest flood (guest tenant share spent): guests are refused, the membe
   assert.equal(getRow(env, `ai_budget:${day()}:tenant:default`) && getRow(env, `ai_budget:${day()}:tenant:default`).asks, 1, "only the member's own ask moved the member tenant row");
 });
 
-test("3. guest asks count against the guest tenant row only", async () => {
+monthTest("3. guest asks count against the guest tenant row only", async () => {
   const env = await makeEnv();
   const g = await webAsk(env, { member: false, ip: "198.51.100.8" });
   assert.equal(g.row.status, "answered");
@@ -381,7 +382,7 @@ test("7. flag off: a failed ask still ends with the persona line plus Try again 
 const FAKE_KEY = "sk-ant-FAKE-TEST-0000";
 const monthKey = () => `claude_tokens_${new Date().toISOString().slice(0, 7).replace("-", "")}`;
 
-test("8. 60 guests (web, distinct IPs, plus a non-roster Discord user) never reach Claude and never touch its token counter; then a member gets Claude and only the member moves the counter", async () => {
+monthTest("8. 60 guests (web, distinct IPs, plus a non-roster Discord user) never reach Claude and never touch its token counter; then a member gets Claude and only the member moves the counter", async () => {
   const env = await makeEnv({ extra: { ANTHROPIC_API_KEY: FAKE_KEY } });
   claudeText = "**Onyxia's Lair opens on 2026-12-09.**\n-# Sources: raids/onyxias-lair";
   for (let i = 0; i < 60; i++) {
@@ -400,7 +401,7 @@ test("8. 60 guests (web, distinct IPs, plus a non-roster Discord user) never rea
 });
 
 // ---- 2. the guest neuron share is reserved atomically -------------------------------------------------------------------------------------------
-test("9. 60 concurrent guests on distinct IPs: the guests' neurons never pass their share while the asks are in flight, and a member asked during the flood is answered", async () => {
+monthTest("9. 60 concurrent guests on distinct IPs: the guests' neurons never pass their share while the asks are in flight, and a member asked during the flood is answered", async () => {
   const env = await makeEnv();
   const share = (8000 * guestBudgetKeys({ userPart: "x" }).tenantSharePct) / 100;
   let inflight = 0, peak = 0, maxSeen = 0;
@@ -515,7 +516,7 @@ test("13. the wall pattern catches cap, quota, tomorrow, come-back and reached w
   assert.equal(memberAck({ ackLines: ["Come back tomorrow", "Try the tank spec again."] }, "s"), "Try the tank spec again.", "an ordinary line is not filtered");
 });
 
-test("14. isMember left undefined is a guest, not a member: only isMember === true opens the no-wall path", async () => {
+monthTest("14. isMember left undefined is a guest, not a member: only isMember === true opens the no-wall path", async () => {
   const env = await makeEnv();
   const keys = askBudgetKeys({ userPart: await hashId("santa") });
   setRow(env, await userKey("santa"), { neurons: 1, asks: 99 });
@@ -537,7 +538,7 @@ test("15. a research guest who asks for provider claude (and whose Workers AI ca
   assert.equal(getRow(env, monthKey()), null);
 });
 
-test("16. the guests' row cannot pass its ceiling when actual use beats the estimate, including concurrent underestimates", async () => {
+monthTest("16. the guests' row cannot pass its ceiling when actual use beats the estimate, including concurrent underestimates", async () => {
   const { reserveRow, reconcileRow } = await import("../../infrastructure/worker/budget.js");
   const env = await makeEnv();
   const key = "tenant:guests", cap = 2000, row = () => getRow(env, `ai_budget:${day()}:${key}`);
@@ -624,7 +625,7 @@ test("19. a non-member keeps the old failure text with the flag on (only members
   assert.equal(r.ack.data.content, SLASH_COPY.interactionFailed());
 });
 
-test("20. a non-roster Discord user at 40 a day keeps the per-user refusal even when the guests' share and the neuron cap are spent; under 40 they get library facts and the counter counts", async () => {
+monthTest("20. a non-roster Discord user at 40 a day keeps the per-user refusal even when the guests' share and the neuron cap are spent; under 40 they get library facts and the counter counts", async () => {
   const env = await makeEnv();
   const share = (8000 * guestBudgetKeys({ userPart: "x" }).tenantSharePct) / 100;
   setRow(env, `ai_budget:${day()}:tenant:guests`, { neurons: share + 1, asks: 30 });

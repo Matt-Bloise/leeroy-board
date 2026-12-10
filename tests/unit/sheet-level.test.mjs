@@ -3,6 +3,7 @@
 // reaches GET /state, GET /bootstrap, GET /data/party or a room message. Real Worker over an in-memory SQLite D1. Fictional names, made-up keys.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { monthTest } from "../helpers/frozen-date.mjs";
 import { readFileSync } from "node:fs";
 import worker, { purgeWorkerCache, recordSheetEventInD1, buildPartySheetsFromD1 } from "../../infrastructure/worker/index.js";
 import { LEVEL_CAP, sheetValueProblem, ADMIN_SHEET_FIELDS, nextLevelField } from "../../infrastructure/worker/sheet-values.js";
@@ -441,7 +442,7 @@ const noPublicNull = async (env, why) => {
   }
 };
 
-test("M-A: a value write without visible (sheet Save, Import from game) keeps a hidden level hidden", async () => {
+monthTest("M-A: a value write without visible (sheet Save, Import from game) keeps a hidden level hidden", async () => {
   const env = await makeEnv();
   assert.equal((await call(env, "POST", "/sheet", { auth: asMember("red-fox"), body: { field: "level", value: 30, visible: false } })).status, 200);
   const r = await (await call(env, "POST", "/sheet", { auth: asMember("red-fox"), body: { field: "level", value: 34 } })).json();
@@ -491,7 +492,7 @@ test("M-A through the real client: js/brain.js setSheet(level, n) after a hide k
   assert.deepEqual([lvl(env).value, lvl(env).visible], [null, false], "a cleared hidden level keeps the hide as a placeholder");
 });
 
-test("L-1: the owner clears a level with value null; the stored visibility stays; the admin route still refuses null", async () => {
+monthTest("L-1: the owner clears a level with value null; the stored visibility stays; the admin route still refuses null", async () => {
   const env = await makeEnv();
   assert.equal((await call(env, "POST", "/sheet", { auth: asMember("red-fox"), body: { field: "level", value: 30, visible: false } })).status, 200);
   const r = await (await call(env, "POST", "/sheet", { auth: asMember("red-fox"), body: { field: "level", value: null } })).json();

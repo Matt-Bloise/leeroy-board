@@ -24,9 +24,7 @@ import { signListen, listenerKey, shadowKey, SHADOW_KEY_LABEL, resetListenerKeyC
 import { handleShadowAsk, parseShadowBody, safeReason, shadowSubCounterKey, SHADOW_RATE_KEY, SHADOW_PER_HOUR, SHADOW_PER_DAY, SHADOW_SUBCAP_FRACTION, SHADOW_MAX_BODY, shadowLimits } from "../../infrastructure/worker/shadow-ask.js";
 import { MAX_QUESTION_CHARS } from "../../infrastructure/worker/limits.js";
 import { schemaDb } from "../helpers/sqlite-d1.mjs";
-import { freezeDate } from "../helpers/frozen-date.mjs";
-// A test that records a calendar month and compares it with counterKey(now) reads the clock more than once (here, and inside the code under test): it runs on one frozen instant so a month boundary cannot fall between the reads.
-const monthTest = (name, fn) => test(name, async (t) => { const restore = freezeDate(new Date().toISOString()); try { return await fn(t); } finally { restore(); } });
+import { freezeDate, monthTest } from "../helpers/frozen-date.mjs";
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
@@ -690,14 +688,17 @@ test("route: hostile limit vars keep the defaults (7th call in an hour is 429)",
 monthTest("route: SHADOW_ASK_SUBCAP_PERCENT sets the reservation fraction (a cap where the default share fits stops at 0.1%, and a cap where it does not fit passes at 20%)", async () => {
   const now = new Date();
   const ok = async (cap, pct) => { const DBx = await freshDb(); return (await quiet(() => post(mkEnv(DBx, { RESEARCH_CLAUDE_MONTHLY_TOKENS: cap, ...(pct === undefined ? {} : { SHADOW_ASK_SUBCAP_PERCENT: pct }) })))).value.json; };
-  assert.notEqual((await ok("900000")).reason, "claude:subcap", "default 2% of 900000 fits one compose");
+  const fits = await ok("900000");
+  assert.equal(fits.status, "answered", "default 2% of 900000 fits one compose: the shadow answers, an error cannot pass");
+  assert.notEqual(fits.reason, "claude:subcap");
   const low = await ok("900000", "0.1");
   assert.equal(low.reason, "claude:subcap", "0.1% of 900000 does not");
   assert.equal(low.status, "degraded");
   assert.equal((await ok("100000")).reason, "claude:subcap", "default 2% of 100000 does not fit (the existing pin)");
   const DB = await freshDb();
   const r = (await quiet(() => post(mkEnv(DB, { RESEARCH_CLAUDE_MONTHLY_TOKENS: "100000", SHADOW_ASK_SUBCAP_PERCENT: "20" })))).value.json;
-  assert.notEqual(r.reason, "claude:subcap", "20% of 100000 fits");
+  assert.equal(r.status, "answered", "20% of 100000 fits: the shadow answers, an error cannot pass");
+  assert.notEqual(r.reason, "claude:subcap");
   assert.ok(tokens(DB, shadowSubCounterKey(now)) > 0);
 });
 
